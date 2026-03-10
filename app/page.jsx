@@ -98,7 +98,7 @@ export default function Home() {
           <div style={styles.modal} onClick={e => e.stopPropagation()}>
             <h3 style={{ margin: "0 0 6px", color: "#800000", fontFamily: "Norwester, sans-serif", fontSize: 22, letterSpacing: 1 }}>Create New Event</h3>
             <p style={{ margin: "0 0 18px", color: "#666", fontSize: 12, fontFamily: "Montserrat, sans-serif" }}>
-              Name will be used as the Firebase collection ID (e.g. <code>seneca_2026</code>)
+              Name will also be used as Firebase collection ID  
             </p>
             <input autoFocus type="text" value={newName}
               onChange={e => { setNewName(e.target.value); setError(""); }}

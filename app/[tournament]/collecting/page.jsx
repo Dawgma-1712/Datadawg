@@ -492,7 +492,7 @@ export default function CollectingPage() {
           <h1 style={s.title}>{tournament}</h1>
         </div>
         <div style={{ textAlign: "right", fontSize: 12, color: "rgba(255,255,255,0.55)" }}>
-          {loading ? "Loading..." : `${rows.filter(r => !isRowEmpty(r)).length} entries · paste or scan to add`}
+          {loading ? "Loading..." : `${rows.filter(r => !isRowEmpty(r)).length} entries found`}
         </div>
       </div>
 
@@ -612,7 +612,7 @@ export default function CollectingPage() {
 
 //  styles
 const s = {
-  page:          { minHeight: "100vh", backgroundColor: "#f0f0f0", fontFamily: "Georgia, serif" },
+  page:          { minHeight: "100vh", backgroundColor: "#f0f0f0", fontFamily: "Montserrat, serif" },
   header:        { backgroundColor: "#800000", color: "#fff", padding: "14px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "sticky", top: 0, zIndex: 20, boxShadow: "0 2px 8px rgba(0,0,0,0.3)" },
   backBtn:       { background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.25)", color: "#fff", padding: "7px 13px", borderRadius: 4, cursor: "pointer", fontSize: 13 },
   badge:         { fontSize: 9, letterSpacing: 3, opacity: 0.6, marginBottom: 2 },

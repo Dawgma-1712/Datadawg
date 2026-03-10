@@ -125,8 +125,7 @@ function computeCalc(teamRows, allRows, team) {
 
   // Auto
   const climbFreq     = sumAutoClimb / mp;
-  const medPtsAuto    = 0; // TODO
-  const maxPtsAuto    = 0; // TODO
+  // medPtsAuto & maxPtsAuto moved
   const medFuelAuto   = median(autoFuels);
   const maxFuelAuto   = Math.max(...autoFuels, 0);
 
@@ -159,12 +158,32 @@ function computeCalc(teamRows, allRows, team) {
     return { matchNum, others, allies, opps };
   });
 
+ 
+  const autoPPG = sortedTeamRows.map(row => ({
+    matchNum: row.matchNumber,
+    points: (b(row.autoClimb) * 15) + n(row.autoFuel),
+  }));
+
+  // const sumAutoPPG = autoPPG.reduce((s, r) => s + r.points, 0);
+
+  // auto ppg stuff 
+  const medPtsAuto = median(autoPPG.map(r => r.points));
+  const maxPtsAuto  = Math.max(...autoPPG.map(r => r.points), 0);
+
+  // Undefended fuel median
+  const undefendedFuels = teamRows.filter(r => b(r.wasDefended) === 0).map(r => n(r.teleopFuel));
+  const undefendedFuelMedian = median(undefendedFuels);
+  const undefendedCount = undefendedFuels.length;
+
   return {
     mp,
     sums: { sumAutoClimb, sumAutoFuel, sumTeleopFuel, sumPlayDef, sumWasDef, sumPassed, sumL1, sumL2, sumL3, sumPenalty, sumDeadBot },
     auto: { climbFreq, medPtsAuto, maxPtsAuto, medFuelAuto, maxFuelAuto },
     teleop: { medFuelTeleop, maxFuelTeleop, fuelStdev, defenseFreq },
     endgame: { pctL1, pctL2, pctL3, deadBotFreq, passedFreq },
+    autoPPG,
+    undefendedFuelMedian,
+    undefendedCount,
     matchRosters,
   };
 }
@@ -528,7 +547,7 @@ export default function InsightPage() {
       <div style={s.emptyState}><p>No match data recorded for Team {selectedTeam}.</p></div>
     );
 
-    const { mp, sums, auto, teleop, endgame, matchRosters } = calcData;
+    const { mp, sums, auto, teleop, endgame, autoPPG, undefendedFuelMedian, undefendedCount, matchRosters } = calcData;
     const maxRosterLen  = Math.max(...matchRosters.map(r => r.others.length), 0);
     const maxAllies     = 2;
     const maxOpps       = 3;
@@ -551,12 +570,12 @@ export default function InsightPage() {
     return (
       <div id="calc-split-container" style={{ display: "flex", flex: 1, overflow: "hidden" }}>
 
-        {/* ── Left: stats panel ── */}
+        {/* left calculated data*/}
         <div style={{ ...cs.statsPanel, width: `${splitPct}%`, flex: "none" }}>
           <div style={cs.panelHeader}>
             <div>
               <div style={{ fontWeight: 900, fontSize: 16, color: "#800000" }}>Team {selectedTeam}</div>
-              <div style={{ fontSize: 12, color: "#888", marginTop: 2 }}>{mp} match{mp !== 1 ? "es" : ""} played · auto-synced</div>
+              <div style={{ fontSize: 12, color: "#888", marginTop: 2 }}>{mp} match{mp !== 1 ? "es" : ""} found</div>
             </div>
           </div>
           <div style={{ overflowY: "auto", overflowX: "hidden", flex: 1, padding: 16 }}>
@@ -580,23 +599,13 @@ export default function InsightPage() {
                 </tbody>
               </table>
 
-              {/* Auto PPG */}
-              <table style={{ ...cs.table, breakInside: "avoid", marginBottom: 16, display: "table" }} cellSpacing={0}>
-                <tbody>
-                  <SectionHeader label="AUTO PPG" color="#b07d2a" />
-                  <StatRow label="1" value="—" />
-                  <StatRow label="2" value="—" />
-                  <StatRow label="3" value="—" />
-                </tbody>
-              </table>
-
               {/* Auto */}
               <table style={{ ...cs.table, breakInside: "avoid", marginBottom: 16, display: "table" }} cellSpacing={0}>
                 <tbody>
                   <SectionHeader label="AUTO" color="#f0c000" />
                   <StatRow label="Climb Frequency"  value={fmt(auto.climbFreq)} />
-                  <StatRow label="Median Pts Auto"  value={"—"} />
-                  <StatRow label="Max Pts Auto"     value={"—"} />
+                  <StatRow label="Median Pts Auto"  value={fmt(auto.medPtsAuto)} />
+                  <StatRow label="Max Pts Auto"     value={fmt(auto.maxPtsAuto)} />
                   <StatRow label="Median Fuel Auto" value={fmt(auto.medFuelAuto)} />
                   <StatRow label="Max Fuel Auto"    value={fmt(auto.maxFuelAuto, 0)} />
                 </tbody>
@@ -625,11 +634,33 @@ export default function InsightPage() {
                 </tbody>
               </table>
 
+              {/* Undefended Fuel Median */}
+              <table style={{ ...cs.table, breakInside: "avoid", marginBottom: 16, display: "table" }} cellSpacing={0}>
+                <tbody>
+                  <SectionHeader label="UNDEFENDED" color="#6a5acd" />
+                  <StatRow label="Undefended Fuel Median" value={undefendedCount > 0 ? fmt(undefendedFuelMedian) : "—"} />
+                </tbody>
+              </table>
+
+              {/* Auto PPG */}
+              <table style={{ ...cs.table, breakInside: "avoid", marginBottom: 16, display: "table" }} cellSpacing={0}>
+                <tbody>
+                  <SectionHeader label="AUTO PPG" color="#b07d2a" />
+                  <tr>
+                    <td style={{ ...cs.statLabel, fontWeight: 700, color: "#800000" }}>Match #</td>
+                    <td style={{ ...cs.statValue, fontWeight: 700, color: "#800000" }}>Points</td>
+                  </tr>
+                  {autoPPG.map(({ matchNum, points }) => (
+                    <StatRow key={matchNum} label={`Match ${matchNum}`} value={points} />
+                  ))}
+                </tbody>
+              </table>
+
             </div>
           </div>
         </div>
 
-        {/* ── Divider ── */}
+        {/* divider */}
         <div
           onMouseDown={onDividerMouseDown}
           style={{ width: 5, flexShrink: 0, cursor: "col-resize", backgroundColor: "#e0e0e0", transition: "background 0.1s" }}
@@ -637,7 +668,7 @@ export default function InsightPage() {
           onMouseLeave={e => e.currentTarget.style.backgroundColor = "#e0e0e0"}
         />
 
-        {/* ── Right: roster panel ── */}
+        {/* right - roster panel stuff */}
         <div style={{ ...cs.rosterPanel, flex: 1, minWidth: 0 }}>
           <div style={{ overflow: "auto", flex: 1, width: "100%" }}>
 
@@ -739,6 +770,9 @@ export default function InsightPage() {
       <div style={s.tabBar}>
         <button onClick={() => setActiveTab("raw")}  style={s.tab(activeTab === "raw")}>Raw Data</button>
         <button onClick={() => setActiveTab("calc")} style={s.tab(activeTab === "calc")}>Calculated Data</button>
+
+        {/* example tab */}
+        <button onClick={() => setActiveTab("example")} style={s.tab(activeTab === "example")}>Example Data</button>
       </div>
 
       {/* selected team */}
@@ -779,6 +813,13 @@ export default function InsightPage() {
             {renderCalcTab()}
           </div>
         )}
+
+        {/* example tab */}
+        {activeTab === "example" && (
+          <div style={{ flex: 1, overflow: "hidden", display: "flex" }}>
+            <div style={s.emptyState}><p>// todo</p></div>
+          </div>
+        )}
       </div>
 
       {toast && (
@@ -792,7 +833,7 @@ export default function InsightPage() {
 
 // styles
 const s = {
-  page:          { minHeight: "100vh", backgroundColor: "#f0f0f0", fontFamily: "Georgia, serif" },
+  page:          { minHeight: "100vh", backgroundColor: "#f0f0f0", fontFamily: "Montserrat, serif" },
   header:        { backgroundColor: "#800000", color: "#fff", padding: "14px 24px", display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 2px 8px rgba(0,0,0,0.3)" },
   backBtn:       { background: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.25)", color: "#fff", padding: "7px 13px", borderRadius: 4, cursor: "pointer", fontSize: 13 },
   badge:         { fontSize: 9, letterSpacing: 3, opacity: 0.6, marginBottom: 2 },
@@ -825,7 +866,7 @@ const s = {
   toast:         { position: "fixed", bottom: 24, right: 24, color: "#fff", padding: "14px 22px", borderRadius: 6, fontWeight: 700, boxShadow: "0 4px 20px rgba(0,0,0,0.3)", zIndex: 200, fontSize: 14, maxWidth: 400 },
 };
 
-// ─── Calculated tab styles ─────────────────────────────────────────────────────
+// calculated tab styles
 const cs = {
   statsPanel:    { borderRight: "1px solid #e0e0e0", backgroundColor: "#fff", display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 },
   panelHeader:   { padding: "16px 20px", borderBottom: "2px solid #800000", display: "flex", justifyContent: "space-between", alignItems: "center", flexShrink: 0 },
