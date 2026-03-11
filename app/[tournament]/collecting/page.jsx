@@ -113,21 +113,26 @@ export default function CollectingPage() {
   const { tournament } = useParams();
   const router = useRouter();
 
-  const [rows, setRows]         = useState(() => Array.from({ length: INITIAL_ROWS }, EMPTY_ROW));
-  const [loading, setLoading]   = useState(true);
-  const [toast, setToast]       = useState(null);
+  const [rows, setRows]           = useState(() => Array.from({ length: INITIAL_ROWS }, EMPTY_ROW));
+  const [loading, setLoading]     = useState(true);
+  const [toast, setToast]         = useState(null);
  
-  const [sel, setSel]           = useState(null);   
-  const [editCell, setEditCell] = useState(null);  /// current cell (cell being edited)
+  const [sel, setSel]             = useState(null);   
+  const [editCell, setEditCell]   = useState(null);
   const [editValue, setEditValue] = useState("");
 
-  const rowsRef       = useRef(rows);
-  const qrBufRef      = useRef("");
-  const qrTimerRef    = useRef(null);
-  const processingRef = useRef(false);
-  const inputRef      = useRef(null);   
-  const tableWrapRef  = useRef(null);   
-  const isDragging    = useRef(false);
+  const rowsRef        = useRef(rows);
+  const qrBufRef       = useRef("");
+  const qrTimerRef     = useRef(null);
+  const lastKeyTimeRef = useRef(0);
+  const processingRef  = useRef(false);
+  const inputRef       = useRef(null);   
+  const tableWrapRef   = useRef(null);   
+  const isDragging     = useRef(false);
+  const editCellRef    = useRef(null);
+
+  // keep editCellRef in sync so onKeyDown closure always has current value
+  useEffect(() => { editCellRef.current = editCell; }, [editCell]);
 
   const setRowsSync = useCallback((updater) => {
     setRows(prev => {
@@ -242,20 +247,20 @@ export default function CollectingPage() {
   }, []);
 
   const closeEdit = useCallback(() => {
-    if (!editCell) return;
-    const col = COLUMNS[editCell.col];
-    commitEdit(editCell.row, col.key, editValue);
+    if (!editCellRef.current) return;
+    const col = COLUMNS[editCellRef.current.col];
+    commitEdit(editCellRef.current.row, col.key, editValue);
     setEditCell(null);
-  }, [editCell, editValue, commitEdit]);
+  }, [editValue, commitEdit]);
 
   // mouse events
   const handleCellMouseDown = useCallback((e, rowIdx, colIdx) => {
-    if (editCell) closeEdit();
+    if (editCellRef.current) closeEdit();
     e.preventDefault(); 
     isDragging.current = true;
     setSel({ r1: rowIdx, c1: colIdx, r2: rowIdx, c2: colIdx });
     tableWrapRef.current?.focus();
-  }, [editCell, closeEdit]);
+  }, [closeEdit]);
 
   const handleCellMouseEnter = useCallback((rowIdx, colIdx) => {
     if (!isDragging.current) return;
@@ -318,7 +323,6 @@ export default function CollectingPage() {
       return;
     }
 
-    //  navigation helpers
     if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.key)) {
       e.preventDefault();
       setSel(prev => {
@@ -387,7 +391,6 @@ export default function CollectingPage() {
         });
 
         if (isRowEmpty(base)) {
-          // delete doc if row becomes empty
           if (oldDocId) deleteRowDoc(oldDocId);
           updated[targetIdx] = EMPTY_ROW();
         } else {
@@ -444,8 +447,7 @@ export default function CollectingPage() {
   useEffect(() => {
     const onPaste = (e) => {
       const text = (e.clipboardData?.getData("text") ?? "").trim();
-      // handle qr string
-      if (editCell) {
+      if (editCellRef.current) {
         if (looksLikeQR(text)) { e.preventDefault(); handleQRScan(text); }
         return;
       }
@@ -453,30 +455,44 @@ export default function CollectingPage() {
       if (looksLikeQR(text)) { handleQRScan(text); return; }
       if (looksLikeTSV(text)) { handleTSVPaste(text); return; }
     };
+
     const onKeyDown = (e) => {
-      if (editCell) return;  
+      const now = Date.now();
+      const timeSinceLast = now - lastKeyTimeRef.current;
+      lastKeyTimeRef.current = now;
+      const isScannerSpeed = timeSinceLast < 50; 
+
       if (e.key === "Enter") {
         const buf = qrBufRef.current.trim();
         qrBufRef.current = "";
         clearTimeout(qrTimerRef.current);
-        if (looksLikeQR(buf)) { e.preventDefault(); handleQRScan(buf); }
+        if (looksLikeQR(buf)) {
+          e.preventDefault();
+          if (editCellRef.current) { setEditCell(null); setEditValue(""); }
+          handleQRScan(buf);
+          return;
+        }
         return;
       }
-      const tag = document.activeElement?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA") return;
+
       if (e.key.length === 1) {
         qrBufRef.current += e.key;
         clearTimeout(qrTimerRef.current);
         qrTimerRef.current = setTimeout(() => { qrBufRef.current = ""; }, 500);
+
+        if (isScannerSpeed && editCellRef.current) {
+          e.preventDefault();
+        }
       }
     };
+
     window.addEventListener("paste",   onPaste,   { capture: true });
-    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, { capture: true });
     return () => {
       window.removeEventListener("paste",   onPaste,   { capture: true });
-      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keydown", onKeyDown, { capture: true });
     };
-  }, [handleQRScan, handleTSVPaste, editCell]);
+  }, [handleQRScan, handleTSVPaste]);
 
   // render
   const categoryCounts = CATEGORIES.map(cat => ({
@@ -551,7 +567,6 @@ export default function CollectingPage() {
                         onMouseUp={handleCellMouseUp}
                         onDoubleClick={() => handleCellDoubleClick(rowIdx, colIdx)}
                       >
-
                         <div style={{
                           ...s.cellDisplay,
                           color: empty ? "#ccc" : "#111",
@@ -570,7 +585,6 @@ export default function CollectingPage() {
                               if (e.key === "Enter" || e.key === "Tab") {
                                 e.preventDefault();
                                 closeEdit();
-
                                 const nextCol = e.key === "Tab"
                                   ? Math.min(colIdx + 1, NUM_COLS - 1)
                                   : colIdx;
